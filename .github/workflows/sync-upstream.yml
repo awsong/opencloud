@@ -2,8 +2,8 @@ name: Sync Upstream
 
 on:
   schedule:
-    # 每天 UTC 02:00（北京时间 10:00）
-    - cron: '0 2 * * *'
+    # 每天 UTC 02:30（北京时间 10:30）
+    - cron: '30 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git remote add upstream https://github.com/opencloud-eu/web.git
+          git remote add upstream https://github.com/opencloud-eu/opencloud.git
           git fetch upstream main
 
           git checkout main
