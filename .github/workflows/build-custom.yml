@@ -1,56 +1,57 @@
-name: Build Custom Web Assets
+name: Build Custom Docker Image
 
 on:
   push:
     branches:
       - custom
   workflow_dispatch:
+    inputs:
+      use_custom_web:
+        description: 'Embed custom web.tar.gz from awsong/web custom-latest release (if available)'
+        type: boolean
+        default: true
 
 permissions:
-  contents: write
+  contents: read
+  packages: write
 
 jobs:
-  build:
+  build-and-push:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout custom branch
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build web assets
+      - name: Point web assets to awsong/web custom-latest if available
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.use_custom_web }}
         run: |
-          pnpm build
-          cp config/config.json.dist dist/
-          mkdir -p release
-          tar -czf release/web.tar.gz -C dist .
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: opencloud-web-custom
-          path: release/web.tar.gz
-          retention-days: 14
-
-      - name: Publish rolling custom-latest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view custom-latest >/dev/null 2>&1; then
-            gh release upload custom-latest release/web.tar.gz --clobber
+          CUSTOM_WEB_URL="https://github.com/awsong/web/releases/download/custom-latest/web.tar.gz"
+          if curl --fail -sIL "$CUSTOM_WEB_URL" >/dev/null; then
+            echo "Using custom web assets from $CUSTOM_WEB_URL"
+            sed -i "s|https://github.com/opencloud-eu/web/releases/download/\$(WEB_ASSETS_VERSION)/web.tar.gz|$CUSTOM_WEB_URL|g" services/web/Makefile
           else
-            gh release create custom-latest release/web.tar.gz \
-              --target custom \
-              --title "Custom Web Assets (Rolling)" \
-              --notes "Automated build from the custom branch (hides SupportCard and Calendar)."
+            echo "Custom web release not found yet; falling back to upstream web assets."
           fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/opencloud:custom
+            ghcr.io/${{ github.repository_owner }}/opencloud:custom-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
