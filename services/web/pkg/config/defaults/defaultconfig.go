@@ -105,6 +105,7 @@ func DefaultConfig() *config.Config {
 				Apps: []string{"files", "search", "text-editor", "pdf-viewer", "external", "admin-settings", "epub-reader", "preview", "app-store", "rclone-crypt"},
 				Options: config.Options{
 					ContextHelpersReadMore: true,
+					DisableSponsorLink:     true,
 					AccountEditLink:        &config.AccountEditLink{},
 					Editor:                 &config.Editor{},
 					FeedbackLink:           &config.FeedbackLink{},
